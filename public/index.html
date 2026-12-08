@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DramaBox تجريبي</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#121218;color:#fff;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh}
+header{position:sticky;top:0;background:rgba(18,18,24,.96);padding:14px 16px;z-index:20;border-bottom:1px solid #262633}
+.logo{direction:ltr;text-align:right;font-size:24px;font-weight:800}
+.logo b{color:#E63946}
+.search{margin-top:12px;width:100%;height:44px;border-radius:22px;border:1px solid #333344;background:#1E1E27;color:#fff;padding:0 18px;font-size:16px;outline:none}
+.search:focus{border-color:#E63946}
+main{padding:16px 16px 40px;max-width:1100px;margin:auto}
+h2{font-size:20px;margin:22px 0 12px;border-right:4px solid #E63946;padding-right:10px}
+.shelf{display:flex;gap:12px;overflow-x:auto;padding-bottom:8px;scrollbar-width:none}
+.shelf::-webkit-scrollbar{display:none}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+.card{cursor:pointer;flex:0 0 150px}
+.poster{position:relative;aspect-ratio:3/4;border-radius:12px;overflow:hidden;background:#1E1E27}
+.poster img{width:100%;height:100%;object-fit:cover;display:block}
+.badge{position:absolute;bottom:8px;right:8px;background:rgba(0,0,0,.75);padding:3px 9px;border-radius:12px;font-size:12px}
+.dub{position:absolute;top:8px;right:8px;background:#E63946;padding:3px 9px;border-radius:12px;font-size:12px;font-weight:700}
+.title{margin-top:8px;font-size:14px;line-height:1.5;min-height:42px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.note{color:#9a9aad;font-size:13px;text-align:center;margin-top:28px;line-height:1.8}
+.msg{text-align:center;padding:60px 20px;color:#c9c9d6;line-height:2}
+.btn{background:#E63946;color:#fff;border:0;border-radius:24px;padding:12px 30px;font-size:16px;font-weight:700;cursor:pointer}
+.back{background:#1E1E27;color:#fff;border:1px solid #333344;border-radius:20px;padding:8px 18px;cursor:pointer;font-size:15px}
+.series-head{display:flex;gap:16px;margin-top:8px}
+.series-head img{width:130px;aspect-ratio:3/4;object-fit:cover;border-radius:12px;background:#1E1E27}
+.series-head h1{font-size:20px;line-height:1.6}
+.intro{color:#c9c9d6;line-height:1.9;margin-top:14px;font-size:15px}
+.tags{margin-top:10px;display:flex;flex-wrap:wrap;gap:8px}
+.tag{background:#262633;border-radius:14px;padding:4px 12px;font-size:13px;color:#e8e8f0}
+.eps{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:10px;margin-top:16px}
+.ep{position:relative;background:#1E1E27;border:1px solid #333344;color:#fff;border-radius:12px;padding:14px 0;font-size:15px;cursor:pointer}
+.ep.locked{border-color:#8a6d1f}
+.lock{position:absolute;top:4px;left:6px;color:#f5c542;font-size:12px}
+.play-main{margin-top:18px;width:100%}
+#player{position:fixed;inset:0;background:#000;z-index:50;display:none;flex-direction:column}
+#player.open{display:flex}
+#player video{flex:1;width:100%;min-height:0;background:#000}
+.pbar{display:flex;align-items:center;gap:10px;padding:10px 14px;background:#121218;flex-wrap:wrap}
+.pbar .t{flex:1;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pbtn{background:#262633;color:#fff;border:0;border-radius:16px;padding:8px 14px;cursor:pointer;font-size:14px}
+.pbtn.on{background:#E63946}
+#pload{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:rgba(0,0,0,.55);z-index:2;text-align:center;padding:20px}
+.spin{width:46px;height:46px;border:4px solid #333344;border-top-color:#E63946;border-radius:50%;animation:s 1s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">Drama<b>Box</b></div>
+  <input id="q" class="search" type="search" placeholder="ابحث عن مسلسل…" autocomplete="off">
+</header>
+<main id="app"><div class="msg">جارٍ التحميل…</div></main>
+
+<div id="player">
+  <div style="position:relative;flex:1;display:flex;min-height:0">
+    <video id="vid" controls playsinline preload="auto"></video>
+    <div id="pload"><div class="spin"></div><div id="pload-t">جارٍ التحميل…</div>
+      <button class="btn hidden" id="retry">إعادة المحاولة</button></div>
+  </div>
+  <div class="pbar">
+    <button class="pbtn" id="pclose">رجوع</button>
+    <button class="pbtn" id="pprev">السابق</button>
+    <button class="pbtn" id="pnext">التالي</button>
+    <span class="t" id="ptitle"></span>
+    <span id="qualities"></span>
+  </div>
+</div>
+
+<script>
+const app=document.getElementById('app');
+let BOOKS=[],byId={};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function card(b){return `<div class="card" onclick="openSeries('${b.id}')">
+  <div class="poster"><img loading="lazy" src="${esc(b.c)}" alt="">
+  ${b.n.includes('مدبلج')?'<span class="dub">مدبلج</span>':''}
+  <span class="badge">${b.cc} حلقة</span></div>
+  <div class="title">${esc(b.n)}</div></div>`}
+function shelf(t,list){return list.length?`<h2>${t}</h2><div class="shelf">${list.map(card).join('')}</div>`:''}
+function home(){
+  const latest=BOOKS.slice(0,15);
+  const trending=[...BOOKS].sort((a,b)=>b.cc-a.cc).slice(0,15);
+  const dubbed=BOOKS.filter(b=>b.n.includes('مدبلج'));
+  app.innerHTML=shelf('الأحدث',latest)+shelf('الرائج',trending)+shelf('مدبلج',dubbed.slice(0,15))
+    +`<h2>تصفح الكل (${BOOKS.length})</h2><div class="grid">${BOOKS.map(card).join('')}</div>`
+    +`<p class="note">صفحة تجريبية على Render — لقطة محفوظة من كتالوج DramaBox (${BOOKS.length} مسلسلًا) مضمّنة داخل الصفحة.<br>الهدف: اختبار فتحها بدون VPN.</p>`;
+  window.scrollTo(0,0);
+}
+function search(q){
+  q=q.trim(); if(!q){home();return}
+  const r=BOOKS.filter(b=>b.n.includes(q)||(b.t||[]).some(t=>t.includes(q)));
+  app.innerHTML=`<h2>نتائج البحث (${r.length})</h2>`+(r.length?`<div class="grid">${r.map(card).join('')}</div>`
+    :'<div class="msg">لا نتائج مطابقة.</div>');
+}
+document.getElementById('q').addEventListener('input',e=>search(e.target.value));
+let cur=null;
+function openSeries(id){
+  cur=byId[id]; if(!cur)return;
+  const eps=cur.e.map((e,i)=>`<button class="ep ${e[1]?'locked':''}" onclick="play(${i})">${e[1]?'<span class="lock">🔒</span>':''}${i+1}</button>`).join('');
+  app.innerHTML=`<button class="back" onclick="home()">→ رجوع</button>
+   <div class="series-head"><img src="${esc(cur.c)}" alt="">
+     <div><h1>${esc(cur.n)}</h1><div class="tags">${(cur.t||[]).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>
+     <p style="color:#9a9aad;margin-top:10px">${cur.cc} حلقة</p></div></div>
+   <p class="intro">${esc(cur.i||'')}</p>
+   <button class="btn play-main" onclick="play(0)">تشغيل الحلقة 1</button>
+   <h2>الحلقات</h2><div class="eps">${eps}</div>`;
+  window.scrollTo(0,0);
+}
+// ---- player: 540p first, quality menu, auto-fallback, retry ----
+const vid=document.getElementById('vid'),pload=document.getElementById('pload'),
+      ploadT=document.getElementById('pload-t'),retryBtn=document.getElementById('retry');
+const QNAMES=['540p','720p','1080p'];
+let epIdx=0,qIdx=0,stallTimer=null;
+function showLoad(t,retry){pload.style.display='flex';ploadT.textContent=t;
+  retryBtn.classList.toggle('hidden',!retry);
+  pload.querySelector('.spin').style.display=retry?'none':'block';}
+function hideLoad(){pload.style.display='none';clearTimeout(stallTimer);}
+function qualityBar(){
+  document.getElementById('qualities').innerHTML=QNAMES.map((q,i)=>
+    `<button class="pbtn ${i===qIdx?'on':''}" onclick="setQ(${i})">${q}</button>`).join(' ');
+}
+function loadEp(){
+  const e=cur.e[epIdx]; if(!e)return;
+  document.getElementById('ptitle').textContent=`${cur.n} — الحلقة ${epIdx+1}`;
+  qualityBar();
+  showLoad(`جارٍ التحميل بجودة ${QNAMES[qIdx]}…`,false);
+  vid.src=e[2+qIdx]; vid.load();
+  const p=vid.play(); if(p)p.catch(()=>{});
+  clearTimeout(stallTimer);
+  stallTimer=setTimeout(()=>{if(vid.readyState<3)fail();},25000);
+}
+function fail(){
+  if(qIdx<2){qIdx++;loadEp();}
+  else showLoad('تعذّر تشغيل هذه الحلقة. جرّبنا كل الجودات دون نجاح. تحقق من الاتصال ثم أعد المحاولة.',true);
+}
+function play(i){epIdx=i;qIdx=0;document.getElementById('player').classList.add('open');loadEp();}
+function setQ(i){const t=vid.currentTime;qIdx=i;loadEp();vid.addEventListener('loadedmetadata',()=>{vid.currentTime=t;},{once:true});}
+retryBtn.onclick=()=>{qIdx=0;loadEp();};
+vid.addEventListener('playing',hideLoad);
+vid.addEventListener('canplay',()=>{if(!vid.paused)hideLoad();});
+vid.addEventListener('error',()=>{if(vid.src)fail();},true);
+vid.addEventListener('ended',()=>{if(epIdx<cur.e.length-1){epIdx++;qIdx=0;loadEp();}});
+document.getElementById('pclose').onclick=()=>{vid.pause();vid.removeAttribute('src');vid.load();
+  document.getElementById('player').classList.remove('open');hideLoad();};
+document.getElementById('pnext').onclick=()=>{if(epIdx<cur.e.length-1){epIdx++;qIdx=0;loadEp();}};
+document.getElementById('pprev').onclick=()=>{if(epIdx>0){epIdx--;qIdx=0;loadEp();}};
+
+fetch('data.json').then(r=>{if(!r.ok)throw new Error(r.status);return r.json();})
+ .then(d=>{BOOKS=Object.entries(d.books).map(([id,b])=>({id,...b}));
+   BOOKS.forEach(b=>byId[b.id]=b);home();})
+ .catch(()=>{app.innerHTML='<div class="msg">تعذّر تحميل الكتالوج.<br><button class="btn" onclick="location.reload()">إعادة المحاولة</button></div>';});
+</script>
+</body>
+</html>
