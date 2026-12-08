@@ -1,0 +1,12 @@
+# Render Blueprint — DramaBox test site (free tier only, no payment).
+# Deploy: push this folder to a public Git repo, then Render Dashboard →
+# New → Blueprint (or Web Service from public Git URL) and select the repo.
+services:
+  - type: web
+    name: dramabox-test
+    runtime: node
+    plan: free
+    buildCommand: echo "no build step (zero dependencies)"
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    autoDeploy: false
